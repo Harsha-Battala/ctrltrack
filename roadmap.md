@@ -1,4 +1,8 @@
-- [ ] Review security scan results and app/backend access boundaries.
-- [ ] Harden applicable app request/response protections without changing product behavior.
-- [ ] Verify the app builds and review resulting security diagnostics.
-- [ ] Report firewall coverage and any provider-level limitation clearly.
+- [ ] Harden profile and job-document uploads at the app and storage boundaries.
+- [ ] Restrict the AI Coach function to approved origins and validate model-generated writes.
+- [ ] Add shared response hardening and private no-cache headers for AI responses.
+- [ ] Add a basic authenticated per-user AI request cap after the user's approval.
+- [ ] Update vulnerable production dependencies and verify the advisory scan.
+- [ ] Resolve the database linter's missing foreign-key index.
+- [ ] Add and run focused upload and AI-request security checks.
+- [ ] Verify database policies, deployment readiness, and report firewall/backup controls unavailable in code.

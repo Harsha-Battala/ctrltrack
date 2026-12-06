@@ -130,6 +130,28 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_chat_usage: {
+        Row: {
+          request_count: number
+          updated_at: string
+          user_id: string
+          window_started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          request_count: number
+          updated_at?: string
+          user_id: string
+          window_started_at: string
+        }
+        Update: {
+          request_count?: number
+          updated_at?: string
+          user_id?: string
+          window_started_at?: string
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           color: string
@@ -308,7 +330,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      consume_ai_daily_quota: {
+        Args: { _limit: number; _user_id: string; _window_seconds: number }
+        Returns: {
+          allowed: boolean
+          retry_after_seconds: number
+        }[]
+      }
     }
     Enums: {
       item_priority: "low" | "medium" | "high"
