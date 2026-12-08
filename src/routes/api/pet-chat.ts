@@ -111,6 +111,21 @@ export const Route = createFileRoute("/api/pet-chat")({
           return new Response("Invalid chat messages", { status: 400 });
         }
 
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { data: quotaRows, error: quotaError } = await supabaseAdmin.rpc("consume_ai_request", {
+          _user_id: userId,
+        });
+        const quota = quotaRows?.[0];
+        if (quotaError || !quota) {
+          return new Response("AI is temporarily unavailable", { status: 503 });
+        }
+        if (!quota.allowed) {
+          return new Response("Daily AI limit reached. Try again after the 24-hour window resets.", {
+            status: 429,
+            headers: { "Retry-After": String(Math.max(1, quota.retry_after_seconds)) },
+          });
+        }
+
         const [{ data: categories, error: categoriesError }, { data: items, error: itemsError }] = await Promise.all([
           supabase.from("categories").select("id, name").eq("user_id", userId),
           supabase

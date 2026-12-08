@@ -15,6 +15,13 @@
       "when": 1796568432403,
       "tag": "0001_ai_request_limits_and_index",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796736940574,
+      "tag": "0002_fixed_ai_quota_policy",
+      "breakpoints": true
     }
   ]
 }

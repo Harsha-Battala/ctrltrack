@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Paperclip } from "lucide-react";
 import { toast } from "sonner";
+import { validateJobDocument } from "@/lib/security-controls";
 
 export type JobStatus = "applied" | "recruiter_action" | "interview" | "reviewed" | "offer" | "rejected";
 
@@ -25,8 +26,6 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
 export const JOB_STATUS_ORDER: JobStatus[] = [
   "applied", "recruiter_action", "interview", "reviewed", "offer", "rejected",
 ];
-
-const MAX_DOC_BYTES = 10 * 1024 * 1024; // must match the job-documents bucket limit
 
 export type JobItemDraft = {
   id?: string;
@@ -96,8 +95,9 @@ export function JobItemDialog({
 
   function pickFile(f: File | undefined | null) {
     if (!f) return;
-    if (f.size > MAX_DOC_BYTES) {
-      toast.error("That file is larger than 10 MB. Please pick a smaller one.");
+    const validation = validateJobDocument(f);
+    if (!validation.ok) {
+      toast.error(validation.error);
       return;
     }
     setDocumentFile(f);
@@ -153,13 +153,13 @@ export function JobItemDialog({
           <div className="space-y-1.5">
             <Label>Document</Label>
             <p className="text-xs text-muted-foreground">
-              Attach your resume, cover letter or any file — PDF, Word, image… (max 10 MB)
+              PDF, Word, RTF, text, Office files, or PNG/JPG/WebP (max 10 MB)
             </p>
             <input
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept=".pdf,.doc,.docx,.rtf,.txt,.md,.ppt,.pptx,.xls,.xlsx,image/*"
+              accept=".pdf,.doc,.docx,.rtf,.txt,.md,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp"
               onChange={(e) => {
                 pickFile(e.target.files?.[0]);
                 e.target.value = "";

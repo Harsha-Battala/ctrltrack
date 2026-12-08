@@ -337,6 +337,13 @@ export type Database = {
           retry_after_seconds: number
         }[]
       }
+      consume_ai_request: {
+        Args: { _user_id: string }
+        Returns: {
+          allowed: boolean
+          retry_after_seconds: number
+        }[]
+      }
     }
     Enums: {
       item_priority: "low" | "medium" | "high"

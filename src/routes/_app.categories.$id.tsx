@@ -29,6 +29,7 @@ import {
 import { HabitRow, HabitRangeProvider, HabitRangeSwitch, computeBestStreak } from "@/components/habit-tracker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { logActivity } from "@/lib/activity";
+import { validateJobDocument } from "@/lib/security-controls";
 import { toast } from "sonner";
 import { formatDistanceToNow, format } from "date-fns";
 
@@ -202,32 +203,46 @@ function CategoryDetail() {
   // ---------- job document attachment (single file, private to the user) ----------
 
   async function syncJobDocument(itemId: string, draft: JobItemDraft) {
+    if (!user) return;
     const oldPath = draft.documentPath ?? null;
-    if (draft.documentRemove && oldPath) {
-      void supabase.storage.from("job-documents").remove([oldPath]);
-    }
     if (draft.documentFile) {
-      const safe = draft.documentFile.name.replace(/[^\w.\-() ]+/g, "_").trim() || "document";
-      const path = `${user!.id}/${itemId}/${Date.now()}_${safe}`;
-      const { error: upErr } = await supabase.storage.from("job-documents").upload(path, draft.documentFile, {
-        ...(draft.documentFile.type ? { contentType: draft.documentFile.type } : {}),
-      });
-      if (upErr) {
-        toast.error(`Couldn't attach the file: ${upErr.message}`);
+      const validation = validateJobDocument(draft.documentFile);
+      if (!validation.ok) {
+        toast.error(validation.error);
         return;
       }
-      if (oldPath && oldPath !== path) void supabase.storage.from("job-documents").remove([oldPath]);
+      const path = `${user.id}/${itemId}/${Date.now()}_${validation.safeName}`;
+      const { error: upErr } = await supabase.storage.from("job-documents").upload(path, draft.documentFile, {
+        contentType: validation.contentType,
+      });
+      if (upErr) {
+        toast.error("Couldn't attach the file. Check its type and size, then try again.");
+        return;
+      }
       const { error: docErr } = await supabase.from("items").update({
         job_document_path: path,
-        job_document_name: draft.documentFile.name,
-        job_document_type: draft.documentFile.type || null,
+        job_document_name: validation.safeName,
+        job_document_type: validation.contentType,
       }).eq("id", itemId);
-      if (docErr) toast.error(docErr.message);
-    } else if (draft.documentRemove) {
+      if (docErr) {
+        await supabase.storage.from("job-documents").remove([path]);
+        toast.error("The document couldn't be attached to this application.");
+        return;
+      }
+      if (oldPath && oldPath !== path) {
+        const { error: cleanupError } = await supabase.storage.from("job-documents").remove([oldPath]);
+        if (cleanupError) toast.error("The new document is attached, but the previous copy couldn't be removed.");
+      }
+    } else if (draft.documentRemove && oldPath) {
       const { error: docErr } = await supabase.from("items").update({
         job_document_path: null, job_document_name: null, job_document_type: null,
       }).eq("id", itemId);
-      if (docErr) toast.error(docErr.message);
+      if (docErr) {
+        toast.error("The document couldn't be removed from this application.");
+        return;
+      }
+      const { error: cleanupError } = await supabase.storage.from("job-documents").remove([oldPath]);
+      if (cleanupError) toast.error("The document was detached, but its stored copy couldn't be removed.");
     }
   }
 
@@ -239,7 +254,7 @@ function CategoryDetail() {
       toast.error("Couldn't open the document. Please try again.");
       return;
     }
-    window.open(data.signedUrl, "_blank", "noopener");
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   // ---------- job item save (Jobs Applied category) ----------
@@ -375,7 +390,8 @@ function CategoryDetail() {
     }
     void logActivity({ userId: user.id, action: "deleted", entityType: "item", entityId: itemId, entityTitle: it?.title, categoryId: category.id, categoryName: category.name });
     if (it?.job_document_path) {
-      void supabase.storage.from("job-documents").remove([it.job_document_path]);
+      const { error: cleanupError } = await supabase.storage.from("job-documents").remove([it.job_document_path]);
+      if (cleanupError) toast.error("The application was deleted, but its stored attachment couldn't be removed.");
     }
     toast.success(isHabits ? "Habit deleted" : "Item deleted");
     invalidateAll();

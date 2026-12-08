@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { validateAvatar } from "@/lib/security-controls";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/profile")({
@@ -65,16 +66,49 @@ function ProfilePage() {
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
     const file = e.target.files?.[0];
     if (!file || !user) return;
-    const path = `${user.id}/avatar-${Date.now()}.${file.name.split(".").pop()}`;
-    const { error } = await supabase.storage.from("avatars").upload(path, file, { upsert: true });
-    if (error) return toast.error(error.message);
-    await supabase.from("profiles").update({ avatar_url: path }).eq("id", user.id);
-    const { data } = await supabase.storage.from("avatars").createSignedUrl(path, 60 * 60);
-    if (data) setAvatarUrl(data.signedUrl);
-    toast.success("Avatar updated");
-    qc.invalidateQueries({ queryKey: ["profile"] });
+    const validation = validateAvatar(file);
+    if (!validation.ok) {
+      toast.error(validation.error);
+      input.value = "";
+      return;
+    }
+
+    const path = `${user.id}/avatar-${Date.now()}.${validation.extension}`;
+    setBusy(true);
+    try {
+      const { error: uploadError } = await supabase.storage.from("avatars").upload(path, file, {
+        upsert: true,
+        contentType: validation.contentType,
+      });
+      if (uploadError) {
+        toast.error("Couldn't upload the avatar. Please try again.");
+        return;
+      }
+
+      const { error: profileError } = await supabase.from("profiles").update({ avatar_url: path }).eq("id", user.id);
+      if (profileError) {
+        await supabase.storage.from("avatars").remove([path]);
+        toast.error("Couldn't save the avatar to your profile.");
+        return;
+      }
+
+      const { data, error: signedUrlError } = await supabase.storage.from("avatars").createSignedUrl(path, 60 * 60);
+      if (signedUrlError || !data) {
+        toast.error("Avatar saved, but its preview couldn't be loaded.");
+      } else {
+        setAvatarUrl(data.signedUrl);
+        toast.success("Avatar updated");
+      }
+      qc.invalidateQueries({ queryKey: ["profile"] });
+    } catch {
+      toast.error("Couldn't update the avatar. Please try again.");
+    } finally {
+      setBusy(false);
+      input.value = "";
+    }
   }
 
   return (
@@ -97,11 +131,11 @@ function ProfilePage() {
               </AvatarFallback>
             </Avatar>
             <div>
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
+              <input ref={fileRef} type="file" accept=".png,.jpg,.jpeg" hidden onChange={onFile} />
               <Button variant="outline" onClick={() => fileRef.current?.click()}>
                 <Camera className="mr-1 h-4 w-4" /> Change avatar
               </Button>
-              <p className="mt-1 text-xs text-muted-foreground">PNG or JPG, up to a few MB.</p>
+              <p className="mt-1 text-xs text-muted-foreground">PNG or JPG, up to 5 MB.</p>
             </div>
           </div>
 
